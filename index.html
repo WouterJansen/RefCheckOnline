@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RefCheck — Academic Reference Validator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .fade-in { animation: fadeIn 0.25s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+    .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid #e5e7eb; border-top-color: #6366f1; border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    details > summary { list-style: none; cursor: pointer; }
+    details > summary::-webkit-details-marker { display: none; }
+    details[open] .chevron { transform: rotate(90deg); }
+    .chevron { transition: transform 0.15s; }
+    textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+  </style>
+</head>
+<body class="bg-gray-50 min-h-screen text-gray-900">
+
+<!-- Header -->
+<header class="bg-white border-b border-gray-200 sticky top-0 z-10">
+  <div class="max-w-4xl mx-auto px-5 py-3 flex items-center justify-between">
+    <div>
+      <span class="font-semibold text-gray-900">RefCheck</span>
+      <span class="ml-2 text-sm text-gray-400">Academic reference validator</span>
+    </div>
+    <button id="settingsBtn" class="text-sm text-gray-500 hover:text-gray-800 border border-gray-200 rounded-md px-3 py-1.5 flex items-center gap-1.5">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
+      Settings
+    </button>
+  </div>
+</header>
+
+<!-- Settings Panel -->
+<div id="settingsPanel" class="hidden bg-white border-b border-gray-200">
+  <div class="max-w-4xl mx-auto px-5 py-4">
+    <form autocomplete="off" onsubmit="return false" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1">Email <span class="font-normal text-gray-400">(CrossRef polite pool — optional)</span></label>
+        <input id="cfEmail" type="email" placeholder="you@example.com" autocomplete="email" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-600 mb-1">Semantic Scholar API Key <span class="font-normal text-gray-400">(required for S2 — free at semanticscholar.org/product/api)</span></label>
+        <input id="s2Key" type="password" placeholder="sk-…" autocomplete="new-password" class="w-full border border-gray-300 rounded-md px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+      </div>
+      <div class="flex items-end gap-2">
+        <button id="saveSettings" type="button" class="bg-gray-900 text-white text-sm rounded-md px-4 py-1.5 hover:bg-gray-700">Save</button>
+        <span id="savedMsg" class="text-xs text-green-600 hidden">Saved</span>
+      </div>
+    </form>
+    <p class="text-xs text-gray-400 mt-3">Settings are saved in your browser's localStorage. Keys are never sent anywhere except the respective APIs.</p>
+  </div>
+</div>
+
+<main class="max-w-4xl mx-auto px-5 py-8">
+
+  <!-- Input card -->
+  <div class="bg-white rounded-2xl border border-gray-200 p-6 mb-6 shadow-sm">
+    <label class="block text-sm font-medium text-gray-700 mb-2">Paste reference list</label>
+    <textarea id="refInput" rows="9" class="w-full border border-gray-200 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400 resize-y" placeholder="[1] Smith, J., &amp; Jones, K. (2020). Deep learning for biology. Nature, 580, 123–130. https://doi.org/10.1038/s41586-020-0000-0&#10;[2] Lee, A. et al. (2019). Attention is all you need. arXiv:1706.03762&#10;&#10;Supports numbered [1], APA, Vancouver, IEEE formats, bare DOIs, and arXiv IDs."></textarea>
+    <div class="mt-3 flex items-center gap-3 flex-wrap">
+      <button id="checkBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-xl px-5 py-2 transition-colors">
+        Check References
+      </button>
+      <button id="stopBtn" class="hidden border border-gray-300 text-gray-600 text-sm rounded-xl px-4 py-2 hover:bg-gray-50">Stop</button>
+      <button id="clearBtn" class="text-sm text-gray-400 hover:text-gray-700">Clear</button>
+      <span id="parseInfo" class="text-xs text-gray-400 ml-auto"></span>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div id="resultsSection" class="hidden">
+    <div id="summaryBar" class="flex flex-wrap gap-2 mb-4"></div>
+    <div id="progressWrap" class="hidden mb-4">
+      <div class="flex justify-between text-xs text-gray-500 mb-1">
+        <span id="progressLabel">Checking…</span>
+        <span id="progressCount"></span>
+      </div>
+      <div class="w-full bg-gray-100 rounded-full h-1.5">
+        <div id="progressFill" class="bg-indigo-500 h-1.5 rounded-full transition-all duration-300" style="width:0"></div>
+      </div>
+    </div>
+    <div id="resultsList" class="space-y-2"></div>
+  </div>
+
+</main>
+
+<script>
+'use strict';
+
+// ── Settings ──────────────────────────────────────────────────────────────────
+
+function loadSettings() {
+  return {
+    email: localStorage.getItem('rc_email') || '',
+    s2Key: localStorage.getItem('rc_s2key') || '',
+  };
+}
+
+document.getElementById('settingsBtn').addEventListener('click', () => {
+  document.getElementById('settingsPanel').classList.toggle('hidden');
+});
+document.getElementById('saveSettings').addEventListener('click', () => {
+  localStorage.setItem('rc_email', document.getElementById('cfEmail').value.trim());
+  localStorage.setItem('rc_s2key', document.getElementById('s2Key').value.trim());
+  const msg = document.getElementById('savedMsg');
+  msg.classList.remove('hidden');
+  setTimeout(() => msg.classList.add('hidden'), 2000);
+});
+
+(function initSettings() {
+  const s = loadSettings();
+  document.getElementById('cfEmail').value = s.email;
+  document.getElementById('s2Key').value = s.s2Key;
+})();
+
+// ── Reference Parser ──────────────────────────────────────────────────────────
+
+function splitReferenceList(text) {
+  const lines = text.split('\n');
+  const bracketNum = /^\s*\[\d+\]/;
+  const dotNum     = /^\s*\d{1,3}\.\s/;
+
+  const hasBracket = lines.some(l => bracketNum.test(l));
+  const hasDot     = !hasBracket && lines.some(l => dotNum.test(l));
+
+  if (hasBracket || hasDot) {
+    const pat = hasBracket ? bracketNum : dotNum;
+    const chunks = [];
+    let cur = '';
+    for (const line of lines) {
+      if (pat.test(line)) {
+        if (cur.trim()) chunks.push(cur.trim());
+        cur = line;
+      } else {
+        cur += ' ' + line;
+      }
+    }
+    if (cur.trim()) chunks.push(cur.trim());
+    return chunks.filter(c => c.length > 5);
+  }
+
+  // Blank-line separated
+  const chunks = [];
+  let cur = '';
+  for (const line of lines) {
+    if (!line.trim()) {
+      if (cur.trim()) { chunks.push(cur.trim()); cur = ''; }
+    } else {
+      cur += (cur ? ' ' : '') + line.trim();
+    }
+  }
+  if (cur.trim()) chunks.push(cur.trim());
+  return chunks.filter(c => c.length > 5);
+}
+
+// Unicode quote ranges used throughout parsing
+const OPEN_Q  = /[““„«]/;  // “ “ „ «
+const CLOSE_Q = /[“”»]/;          // “ “ »
+const ANY_Q   = /[““”„«»]/g;
+
+function parseReference(raw) {
+  const ref = { raw, number: null, authors: [], year: null, title: null, venue: null, doi: null, arxivId: null };
+
+  // DOI
+  const doiM = raw.match(/\b(10\.\d{4,9}\/[^\s,;>\])”''“”»]+)/i);
+  if (doiM) ref.doi = doiM[1].replace(/[.,;)\]>]+$/, '');
+
+  // arXiv ID
+  const axM = raw.match(/(?:arXiv:|arxiv\.org\/abs\/)(\d{4}\.\d{4,5}(?:v\d+)?)/i)
+           || raw.match(/\barXiv:(\d{4}\.\d{4,5}(?:v\d+)?)\b/i);
+  if (axM) ref.arxivId = axM[1];
+
+  // Year — first 4-digit year
+  const yearM = raw.match(/\b((?:19|20)\d{2})\b/);
+  if (yearM) ref.year = yearM[1];
+
+  // Reference number
+  const numM = raw.match(/^\s*\[(\d+)\]|^\s*(\d+)\.\s/);
+  if (numM) ref.number = numM[1] || numM[2];
+
+  const body = raw.replace(/^\s*\[?\d+\]?\.?\s*/, '');
+  let titleFromQuotes = false;
+
+  // 1. IEEE / quoted style: text between any open/close quote pair
+  const ieeeM = body.match(/[““„«]([^”“”„«»]{10,280})[“”»]/);
+  if (ieeeM) {
+    ref.title = ieeeM[1].trim();
+    titleFromQuotes = true;
+  }
+
+  // 2. APA: text after (YEAR). until journal boundary
+  if (!ref.title) {
+    const apaM = body.match(/\((?:19|20)\d{2}[a-z]?\)\.\s+(.+?)(?=\.\s+[A-Z]|\.$|$)/);
+    if (apaM && apaM[1].length >= 10 && apaM[1].length <= 300) {
+      ref.title = apaM[1].trim();
+    }
+  }
+
+  // 3. Vancouver: first non-author sentence segment
+  if (!ref.title) {
+    const segs = body.split(/\.\s+/);
+    for (let i = 0; i < segs.length; i++) {
+      const s = segs[i].trim();
+      if (s.length < 10 || s.length > 300) continue;
+      if (/^\d/.test(s)) continue;
+      if (i === 0 && /^[A-Z][a-z]+,\s+[A-Z]/.test(s)) continue;
+      ref.title = s;
+      break;
+    }
+  }
+
+  // Strip trailing punctuation from title
+  if (ref.title) ref.title = ref.title.replace(/[.,;:]+$/, '').trim();
+
+  // Author extraction — depends on format
+  if (titleFromQuotes) {
+    // IEEE: authors are before the opening quote
+    const beforeQuote = body.split(OPEN_Q)[0].replace(/[,\s]+$/, '');
+    ref.authors = extractAuthors(beforeQuote);
+  } else {
+    const beforeYear = body.split(/\s*\(?(?:19|20)\d{2}\b/)[0].trim();
+    if (beforeYear.length < 250) ref.authors = extractAuthors(beforeYear);
+  }
+
+  // Venue extraction
+  if (titleFromQuotes && ref.title) {
+    // IEEE: text after closing quote, before vol./no./pp./year
+    const titleIdx = body.indexOf(ref.title);
+    if (titleIdx !== -1) {
+      const afterTitle = body.slice(titleIdx + ref.title.length)
+        .replace(/^[“”»,\s]+/, '');
+      const vm = afterTitle.match(/^(.+?)(?=,\s*(?:vol\.|no\.|pp\.|(?:19|20)\d{2}))/i);
+      if (vm && vm[1].length >= 2 && vm[1].length < 120) {
+        ref.venue = vm[1].trim().replace(/[,\s]+$/, '');
+      }
+    }
+  }
+  if (!ref.venue && ref.title) {
+    // APA/Vancouver: segment after title, before volume/page markers
+    const titleIdx = body.indexOf(ref.title);
+    if (titleIdx !== -1) {
+      const rest = body.slice(titleIdx + ref.title.length).replace(/^[.\s]+/, '');
+      const vm = rest.match(/^([A-Z][^.]{2,80}?)(?=[,\s]*\d|[,\s]+(?:vol|no|pp)\b)/i);
+      if (vm && vm[1].length >= 2 && vm[1].length < 100) {
+        ref.venue = vm[1].trim().replace(/[,\s]+$/, '');
+      }
+    }
+  }
+
+  return ref;
+}
+
+function extractAuthors(str) {
+  str = str.replace(/[,;&]\s*$/, '').replace(/\s*,?\s*et\s+al\.?\s*$/i, '').trim();
+  if (!str || str.length > 250) return [];
+  // Split on semicolons, “ and “/” & “, or commas before a capitalized surname
+  // Use [A-Z][a-z] lookahead to avoid splitting “Smith, J. A.” at the initial
+  const parts = str.split(/\s*;\s*|\s+(?:and|&)\s+|,\s+(?=[A-Z][a-z])/);
+  return parts.map(p => p.trim().replace(/[.,]$/, '')).filter(p => p.length > 1 && p.length < 65);
+}
+
+function extractLastName(author) {
+  // “Smith, J. A.” → “smith”
+  const commaFmt = author.match(/^([A-ZÀ-ÖØ-Þ][a-zà-ÿ]+(?:[-\s][A-Z][a-z]+)?),/);
+  if (commaFmt) return commaFmt[1].toLowerCase();
+  // “W. Yu” / “W. B. Kleijn” / “J. Smith” → last word that contains a lowercase letter
+  const words = author.split(/\s+/);
+  const surnames = words.filter(w => {
+    const c = w.replace(/\.$/, '');
+    return c.length >= 2 && /[a-zà-ÿ]/.test(c);
+  });
+  if (surnames.length) return surnames[surnames.length - 1].toLowerCase().replace(/\.$/, '');
+  // Fallback: longest token
+  const longest = words.reduce((a, b) =>
+    b.replace(/\.$/, '').length > a.replace(/\.$/, '').length ? b : a, '');
+  return longest.toLowerCase().replace(/\.$/, '');
+}
+
+// ── Similarity ────────────────────────────────────────────────────────────────
+
+const STOP_WORDS = new Set(['the','a','an','of','in','on','for','to','and','or','with','from','by','at','as','is','are','was','its','this','that','their','which']);
+
+function tokenize(s) {
+  return new Set(
+    s.toLowerCase()
+     .replace(/[^a-z0-9\s]/g, ' ')
+     .split(/\s+/)
+     .filter(w => w.length > 1 && !STOP_WORDS.has(w))
+  );
+}
+
+function titleSim(a, b) {
+  if (!a || !b) return 0;
+  const A = tokenize(a), B = tokenize(b);
+  if (!A.size || !B.size) return 0;
+  const inter = [...A].filter(w => B.has(w)).length;
+  return inter / (A.size + B.size - inter);
+}
+
+function authorOverlap(parsed, apiAuthors) {
+  if (!parsed.length || !apiAuthors.length) return 0;
+  const parsedLN = parsed.map(extractLastName).filter(Boolean);
+  const apiLN = apiAuthors.map(a => {
+    if (typeof a === 'string') return a.toLowerCase().split(/[\s,]+/)[0];
+    if (a.family) return a.family.toLowerCase();
+    if (a.name)   return extractLastName(a.name);
+    if (a.last_name) return a.last_name.toLowerCase();
+    return '';
+  }).filter(Boolean);
+  if (!parsedLN.length || !apiLN.length) return 0;
+  const hits = parsedLN.filter(ln => apiLN.some(aln => aln.startsWith(ln.slice(0, 4)) || ln.startsWith(aln.slice(0, 4))));
+  return hits.length / Math.max(parsedLN.length, apiLN.length);
+}
+
+function normDOI(doi) {
+  return doi.toLowerCase().replace(/^https?:\/\/doi\.org\//i, '').trim();
+}
+
+// ── API Clients ───────────────────────────────────────────────────────────────
+
+async function fjson(url, headers = {}, signal) {
+  const r = await fetch(url, { headers, signal });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+async function crossrefDOI(doi, email, signal) {
+  const q = email ? `?mailto=${encodeURIComponent(email)}` : '';
+  const d = await fjson(`https://api.crossref.org/works/${encodeURIComponent(doi)}${q}`, {}, signal);
+  return normCR(d.message);
+}
+
+async function crossrefSearch(ref, email, signal) {
+  const p = new URLSearchParams({ rows: '5' });
+  if (ref.title) p.set('query.title', ref.title);
+  if (ref.authors.length) p.set('query.author', ref.authors.slice(0, 2).map(extractLastName).filter(Boolean).join(' '));
+  if (email) p.set('mailto', email);
+  const d = await fjson(`https://api.crossref.org/works?${p}`, {}, signal);
+  return (d.message.items || []).map(normCR).filter(Boolean);
+}
+
+async function s2DOI(doi, key, signal) {
+  if (!key) return null; // S2 blocks CORS without an API key
+  return normS2(await fjson(
+    `https://api.semanticscholar.org/graph/v1/paper/DOI:${encodeURIComponent(doi)}?fields=title,authors,year,journal,externalIds,venue`,
+    { 'x-api-key': key }, signal
+  ));
+}
+
+async function s2Search(ref, key, signal) {
+  if (!key) return null; // S2 blocks CORS without an API key
+  const q = ref.title || ref.authors.slice(0, 2).join(' ');
+  if (!q) return null;
+  const d = await fjson(
+    `https://api.semanticscholar.org/graph/v1/paper/search?query=${encodeURIComponent(q)}&fields=title,authors,year,journal,externalIds,venue&limit=5`,
+    { 'x-api-key': key }, signal
+  );
+  return (d.data || []).map(normS2).filter(Boolean);
+}
+
+async function oaDOI(doi, signal) {
+  return normOA(await fjson(`https://api.openalex.org/works/https://doi.org/${encodeURIComponent(doi)}`, {}, signal));
+}
+
+async function oaSearch(ref, signal) {
+  if (!ref.title) return null;
+  const p = new URLSearchParams({ search: ref.title, 'per-page': '5' });
+  const d = await fjson(`https://api.openalex.org/works?${p}`, {}, signal);
+  return (d.results || []).map(normOA).filter(Boolean);
+}
+
+// arXiv IDs resolved via S2's ArXiv: endpoint (export.arxiv.org blocks browser CORS)
+async function s2ArxivID(id, key, signal) {
+  if (!key) return null; // S2 blocks CORS without an API key
+  return normS2(await fjson(
+    `https://api.semanticscholar.org/graph/v1/paper/ArXiv:${encodeURIComponent(id)}?fields=title,authors,year,journal,externalIds,venue`,
+    { 'x-api-key': key }, signal
+  ));
+}
+
+// Normalizers — all return { title, authors:[{name,family?,given?}], year, doi, venue, source } or null
+function normCR(w) {
+  if (!w) return null;
+  return {
+    title: w.title?.[0] || null,
+    authors: (w.author || []).map(a => ({ name: [a.given, a.family].filter(Boolean).join(' '), family: a.family, given: a.given })),
+    year: w.published?.['date-parts']?.[0]?.[0] ?? w['published-print']?.['date-parts']?.[0]?.[0] ?? null,
+    doi: w.DOI || null,
+    venue: w['container-title']?.[0] || null,
+    source: 'CrossRef',
+  };
+}
+
+function normS2(w) {
+  if (!w?.title) return null;
+  return {
+    title: w.title,
+    authors: (w.authors || []).map(a => ({ name: a.name })),
+    year: w.year || null,
+    doi: w.externalIds?.DOI || null,
+    arxivId: w.externalIds?.ArXiv || null,
+    venue: w.venue || w.journal?.name || null,
+    source: 'Semantic Scholar',
+  };
+}
+
+function normOA(w) {
+  if (!w) return null;
+  return {
+    title: w.title || w.display_name || null,
+    authors: (w.authorships || []).map(a => ({ name: a.author?.display_name })),
+    year: w.publication_year || null,
+    doi: w.doi?.replace('https://doi.org/', '') || null,
+    venue: w.primary_location?.source?.display_name || null,
+    source: 'OpenAlex',
+  };
+}
+
+// ── Check Orchestration ───────────────────────────────────────────────────────
+
+async function checkReference(ref, settings, signal) {
+  const { email, s2Key } = settings;
+  const candidates = [];
+
+  // Priority 1: DOI-based (authoritative)
+  if (ref.doi) {
+    const [cr, s2, oa] = await Promise.allSettled([
+      crossrefDOI(ref.doi, email, signal),
+      s2DOI(ref.doi, s2Key, signal),
+      oaDOI(ref.doi, signal),
+    ]);
+    [cr, s2, oa].forEach(r => { if (r.status === 'fulfilled' && r.value) candidates.push(r.value); });
+  }
+
+  // Priority 2: arXiv ID via Semantic Scholar (export.arxiv.org blocks CORS)
+  if (ref.arxivId) {
+    try {
+      const res = await s2ArxivID(ref.arxivId, s2Key, signal);
+      if (res) candidates.push(res);
+    } catch {}
+  }
+
+  // Priority 3: title/author search if nothing found yet
+  if (!candidates.length) {
+    const [cr, s2, oa] = await Promise.allSettled([
+      crossrefSearch(ref, email, signal).then(r => r[0] || null),
+      s2Search(ref, s2Key, signal).then(r => Array.isArray(r) ? r[0] : r),
+      oaSearch(ref, signal).then(r => Array.isArray(r) ? r[0] : r),
+    ]);
+    [cr, s2, oa].forEach(r => { if (r.status === 'fulfilled' && r.value) candidates.push(r.value); });
+  }
+
+  // Deduplicate by source, pick best title match
+  const seen = new Set();
+  const unique = candidates.filter(c => {
+    if (seen.has(c.source)) return false;
+    seen.add(c.source);
+    return true;
+  });
+
+  const ranked = unique
+    .map(c => ({ c, sim: titleSim(ref.title, c.title) }))
+    .sort((a, b) => b.sim - a.sim);
+
+  return score(ref, ranked[0]?.c || null, unique);
+}
+
+function score(ref, best, allCandidates) {
+  if (!best) {
+    return {
+      score: 0, status: 'not_found',
+      problems: [{ type: 'not_found', description: 'No matching record found in CrossRef, Semantic Scholar, OpenAlex, or arXiv', expected: null, found: null }],
+      best: null, allCandidates,
+    };
+  }
+
+  const ts  = titleSim(ref.title, best.title);
+  const ao  = authorOverlap(ref.authors, best.authors);
+  const yrOk = ref.year && best.year && String(ref.year) === String(best.year);
+  const doiExact = ref.doi && best.doi && normDOI(ref.doi) === normDOI(best.doi);
+  const doiBad   = ref.doi && best.doi && normDOI(ref.doi) !== normDOI(best.doi);
+  const axOk = ref.arxivId && best.arxivId &&
+    ref.arxivId.replace(/v\d+$/, '') === best.arxivId.replace(/v\d+$/, '');
+  const venueOk = ref.venue && best.venue && titleSim(ref.venue, best.venue) > 0.35;
+
+  let s = 0;
+
+  // Title is the primary signal (0–45 pts)
+  if      (ts >= 0.85) s += 45;
+  else if (ts >= 0.70) s += 35;
+  else if (ts >= 0.50) s += 22;
+  else if (ts >= 0.30) s += 10;
+
+  // Authors (0–25 pts)
+  if      (ao >= 0.5) s += 25;
+  else if (ao >  0)   s += 15;
+
+  // Year match (0–15 pts)
+  if (yrOk) s += 15;
+
+  // DOI/arXiv = confirmation bonus, not a requirement (0–15 pts)
+  if (doiExact || axOk) s += 15;
+
+  // Venue match = small bonus (0–5 pts)
+  if (venueOk) s += 5;
+
+  // A confirmed DOI guarantees the paper exists even if extraction was poor
+  if (doiExact) s = Math.max(s, 50);
+
+  s = Math.min(100, Math.round(s));
+
+  const problems = [];
+
+  if (ref.title && best.title) {
+    if (ts < 0.55)      problems.push({ type: 'title_mismatch', description: 'Title differs significantly from database record', expected: ref.title, found: best.title });
+    else if (ts < 0.80) problems.push({ type: 'title_mismatch', description: 'Title has minor differences', expected: ref.title, found: best.title });
+  }
+
+  if (doiBad) {
+    problems.push({ type: 'doi_mismatch', description: 'DOI resolves to a different paper', expected: ref.doi, found: best.doi });
+  } else if (!ref.doi && best.doi) {
+    problems.push({ type: 'missing_doi', description: 'Reference is missing a DOI', expected: null, found: best.doi });
+  }
+
+  if (ref.year && best.year && !yrOk) {
+    problems.push({ type: 'year_mismatch', description: 'Publication year differs', expected: ref.year, found: String(best.year) });
+  }
+
+  if (ref.authors.length && best.authors.length && ao === 0) {
+    const apiAuthStr = best.authors.slice(0, 4).map(a => a.name || [a.given, a.family].filter(Boolean).join(' ')).join('; ');
+    problems.push({ type: 'author_mismatch', description: 'No author overlap detected', expected: ref.authors.join('; '), found: apiAuthStr });
+  }
+
+  const status = s >= 85 ? 'verified' : s >= 60 ? 'likely' : s >= 35 ? 'uncertain' : 'not_found';
+  return { score: s, status, problems, best, allCandidates };
+}
+
+// ── UI ────────────────────────────────────────────────────────────────────────
+
+const STATUS = {
+  verified:  { label: 'Verified',   bg: 'bg-green-100',  text: 'text-green-800',  border: 'border-green-200',  dot: 'bg-green-500' },
+  likely:    { label: 'Likely OK',  bg: 'bg-blue-100',   text: 'text-blue-800',   border: 'border-blue-200',   dot: 'bg-blue-500' },
+  uncertain: { label: 'Uncertain',  bg: 'bg-amber-100',  text: 'text-amber-800',  border: 'border-amber-200',  dot: 'bg-amber-500' },
+  not_found: { label: 'Not Found',  bg: 'bg-red-100',    text: 'text-red-800',    border: 'border-red-200',    dot: 'bg-red-500' },
+};
+
+const PROBLEM_LABELS = {
+  title_mismatch:  'Wrong title',
+  doi_mismatch:    'Wrong DOI',
+  missing_doi:     'Missing DOI',
+  year_mismatch:   'Wrong year',
+  author_mismatch: 'Wrong authors',
+  not_found:       'Not found',
+};
+
+function esc(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function scoreColor(s) {
+  return s >= 85 ? 'bg-green-500' : s >= 60 ? 'bg-blue-500' : s >= 35 ? 'bg-amber-500' : 'bg-red-500';
+}
+
+function renderCard(ref, result, i) {
+  const cfg = STATUS[result.status];
+  const num = ref.number ? `[${ref.number}]` : `#${i + 1}`;
+  const snippet = ref.raw.length > 130 ? ref.raw.slice(0, 130) + '…' : ref.raw;
+
+  const problemPills = result.problems.map(p =>
+    `<span class="px-1.5 py-0.5 rounded text-xs bg-orange-50 text-orange-700 border border-orange-200">${PROBLEM_LABELS[p.type] || p.type}</span>`
+  ).join('');
+
+  // ── Details content ────────────────────────────────────────────────────
+  let details = '';
+
+  // Best match block
+  if (result.best) {
+    const b = result.best;
+    const authStr = (b.authors || []).slice(0, 5).map(a => a.name || [a.given, a.family].filter(Boolean).join(' ')).join(', ')
+                  + ((b.authors || []).length > 5 ? ` +${b.authors.length - 5} more` : '');
+    details += `<div class="mb-3">
+      <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Best match · <span class="text-indigo-600 normal-case font-medium">${esc(b.source)}</span></div>
+      ${b.title   ? `<div class="text-sm"><span class="text-gray-400 text-xs">Title</span><br>${esc(b.title)}</div>` : ''}
+      ${authStr   ? `<div class="text-xs text-gray-600 mt-1"><span class="text-gray-400">Authors</span> ${esc(authStr)}</div>` : ''}
+      ${b.year    ? `<div class="text-xs text-gray-600 mt-0.5"><span class="text-gray-400">Year</span> ${esc(b.year)}</div>` : ''}
+      ${b.venue   ? `<div class="text-xs text-gray-600 mt-0.5"><span class="text-gray-400">Venue</span> ${esc(b.venue)}</div>` : ''}
+      ${b.doi     ? `<div class="text-xs mt-0.5"><span class="text-gray-400">DOI</span> <a href="https://doi.org/${esc(b.doi)}" target="_blank" class="text-indigo-600 hover:underline">${esc(b.doi)}</a></div>` : ''}
+      ${b.arxivId ? `<div class="text-xs mt-0.5"><span class="text-gray-400">arXiv</span> <a href="https://arxiv.org/abs/${esc(b.arxivId)}" target="_blank" class="text-indigo-600 hover:underline">${esc(b.arxivId)}</a></div>` : ''}
+    </div>`;
+  }
+
+  // Issues block
+  if (result.problems.length) {
+    details += `<div class="border-t border-gray-100 pt-3 mb-3">
+      <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Issues</div>`;
+    for (const p of result.problems) {
+      details += `<div class="text-sm text-orange-700 mb-1.5">
+        <span class="font-medium">${PROBLEM_LABELS[p.type] || p.type}:</span> ${esc(p.description)}`;
+      if (p.expected) details += `<div class="text-xs text-gray-500 ml-2 mt-0.5">Reference says: <span class="text-gray-700">${esc(String(p.expected).slice(0, 120))}</span></div>`;
+      if (p.found)    details += `<div class="text-xs text-gray-500 ml-2">Database says: <span class="${p.type === 'missing_doi' ? 'text-indigo-600' : 'text-gray-700'}">${esc(String(p.found).slice(0, 120))}</span></div>`;
+      details += `</div>`;
+    }
+    details += `</div>`;
+  }
+
+  // Extracted fields
+  details += `<div class="border-t border-gray-100 pt-3">
+    <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5">Extracted from reference</div>`;
+  if (ref.title)   details += `<div class="text-xs text-gray-600"><span class="text-gray-400">Title</span> ${esc(ref.title)}</div>`;
+  if (ref.authors.length) details += `<div class="text-xs text-gray-600 mt-0.5"><span class="text-gray-400">Authors</span> ${esc(ref.authors.join(', '))}</div>`;
+  if (ref.year)    details += `<div class="text-xs text-gray-600 mt-0.5"><span class="text-gray-400">Year</span> ${ref.year}</div>`;
+  if (ref.venue)   details += `<div class="text-xs text-gray-600 mt-0.5"><span class="text-gray-400">Venue</span> ${esc(ref.venue)}</div>`;
+  if (ref.doi)     details += `<div class="text-xs text-gray-600 mt-0.5"><span class="text-gray-400">DOI</span> ${esc(ref.doi)}</div>`;
+  if (ref.arxivId) details += `<div class="text-xs text-gray-600 mt-0.5"><span class="text-gray-400">arXiv</span> ${esc(ref.arxivId)}</div>`;
+  if (!ref.title && !ref.doi && !ref.arxivId) details += `<div class="text-xs text-gray-400 italic">Could not extract structured fields — paste a cleaner format for better results</div>`;
+  details += `</div>`;
+
+  // Sources
+  if (result.allCandidates.length > 1) {
+    const srcList = result.allCandidates.map(c => `<span class="text-indigo-600">${esc(c.source)}</span>`).join(', ');
+    details += `<div class="border-t border-gray-100 pt-3 mt-3 text-xs text-gray-500">Also matched in: ${srcList}</div>`;
+  }
+
+  return `<details class="bg-white rounded-2xl border ${cfg.border} overflow-hidden fade-in">
+    <summary class="px-5 py-3.5 flex items-start gap-3 hover:bg-gray-50 select-none">
+      <span class="text-xs font-mono text-gray-400 pt-0.5 w-9 flex-shrink-0">${esc(num)}</span>
+      <div class="flex-1 min-w-0">
+        <div class="text-sm text-gray-700 truncate">${esc(snippet)}</div>
+        <div class="flex items-center gap-2 mt-1.5">
+          <div class="flex-1 bg-gray-100 rounded-full h-1.5">
+            <div class="${scoreColor(result.score)} h-1.5 rounded-full" style="width:${result.score}%"></div>
+          </div>
+          <span class="text-xs text-gray-400 w-9 text-right">${result.score}%</span>
+        </div>
+        <div class="flex flex-wrap gap-1 mt-1.5">
+          <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${cfg.bg} ${cfg.text}">
+            <span class="w-1.5 h-1.5 rounded-full ${cfg.dot}"></span>${cfg.label}
+          </span>
+          ${problemPills}
+        </div>
+      </div>
+      <span class="chevron text-gray-300 mt-1 flex-shrink-0">▶</span>
+    </summary>
+    <div class="px-5 pb-4 border-t border-gray-100">${details}</div>
+  </details>`;
+}
+
+function renderSummary(results) {
+  const counts = {};
+  results.forEach(r => { counts[r.status] = (counts[r.status] || 0) + 1; });
+  return ['verified','likely','uncertain','not_found'].filter(k => counts[k]).map(k => {
+    const c = STATUS[k];
+    return `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-medium ${c.bg} ${c.text}">
+      <span class="w-2 h-2 rounded-full ${c.dot}"></span>${counts[k]} ${c.label}
+    </span>`;
+  }).join('');
+}
+
+// ── Controller ────────────────────────────────────────────────────────────────
+
+let abortCtrl = null;
+
+document.getElementById('checkBtn').addEventListener('click', runCheck);
+document.getElementById('stopBtn').addEventListener('click', () => {
+  if (abortCtrl) abortCtrl.abort();
+});
+document.getElementById('clearBtn').addEventListener('click', () => {
+  document.getElementById('refInput').value = '';
+  document.getElementById('resultsSection').classList.add('hidden');
+  document.getElementById('parseInfo').textContent = '';
+});
+
+async function runCheck() {
+  const text = document.getElementById('refInput').value.trim();
+  if (!text) return;
+
+  const settings = loadSettings();
+  const rawChunks = splitReferenceList(text);
+  if (!rawChunks.length) return;
+
+  const refs = rawChunks.map(parseReference);
+  document.getElementById('parseInfo').textContent = `${refs.length} reference${refs.length !== 1 ? 's' : ''} detected`;
+
+  const section   = document.getElementById('resultsSection');
+  const list      = document.getElementById('resultsList');
+  const summary   = document.getElementById('summaryBar');
+  const progWrap  = document.getElementById('progressWrap');
+  const progFill  = document.getElementById('progressFill');
+  const progLabel = document.getElementById('progressLabel');
+  const progCount = document.getElementById('progressCount');
+  const checkBtn  = document.getElementById('checkBtn');
+  const stopBtn   = document.getElementById('stopBtn');
+
+  section.classList.remove('hidden');
+  progWrap.classList.remove('hidden');
+  list.innerHTML = '';
+  summary.innerHTML = '';
+
+  checkBtn.disabled = true;
+  checkBtn.textContent = 'Checking…';
+  stopBtn.classList.remove('hidden');
+
+  abortCtrl = new AbortController();
+  const signal = abortCtrl.signal;
+  const allResults = [];
+
+  for (let i = 0; i < refs.length; i++) {
+    if (signal.aborted) break;
+
+    const ref = refs[i];
+    progLabel.textContent = `Checking ${i + 1} of ${refs.length}…`;
+    progCount.textContent = `${i}/${refs.length}`;
+    progFill.style.width = `${(i / refs.length) * 100}%`;
+
+    // Placeholder while loading
+    const ph = document.createElement('div');
+    ph.id = `ref-${i}`;
+    ph.innerHTML = `<div class="bg-white rounded-2xl border border-gray-200 px-5 py-3.5 flex items-center gap-3">
+      <span class="text-xs font-mono text-gray-400 w-9">${esc(ref.number ? `[${ref.number}]` : `#${i+1}`)}</span>
+      <span class="text-sm text-gray-400 flex-1 truncate">${esc(ref.raw.slice(0, 100))}…</span>
+      <span class="spinner"></span>
+    </div>`;
+    list.appendChild(ph);
+    ph.scrollIntoView({ block: 'nearest' });
+
+    let result;
+    try {
+      result = await checkReference(ref, settings, signal);
+    } catch (e) {
+      if (e.name === 'AbortError') break;
+      result = { score: 0, status: 'not_found', problems: [{ type: 'not_found', description: `Error: ${e.message}`, expected: null, found: null }], best: null, allCandidates: [] };
+    }
+
+    allResults.push(result);
+    const card = document.createElement('div');
+    card.innerHTML = renderCard(ref, result, i);
+    ph.replaceWith(card.firstElementChild);
+
+    if (i < refs.length - 1 && !signal.aborted) await sleep(350);
+  }
+
+  progFill.style.width = '100%';
+  progCount.textContent = `${allResults.length}/${refs.length}`;
+  progLabel.textContent = signal.aborted ? 'Stopped.' : 'Done.';
+  setTimeout(() => progWrap.classList.add('hidden'), 1500);
+
+  summary.innerHTML = renderSummary(allResults);
+  checkBtn.disabled = false;
+  checkBtn.textContent = 'Check References';
+  stopBtn.classList.add('hidden');
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+</script>
+</body>
+</html>
